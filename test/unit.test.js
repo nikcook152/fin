@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { parseCSV, exportCSV, compare, normalize } from '../client/records.js';
 import { encrypt, decrypt, importIds } from '../client/vault.js';
-import { databaseConfig } from '../server/database.js';
+import { databaseConfig, runtimePool, startupDiagnostic } from '../server/database.js';
+import { spawnSync } from 'node:child_process';
 
 const row = normalize(['29.2.2024', 'Dinner, "special"\nline two', '-1.234,56 €', 'Meals', 'expense']);
 test('CSV round-trips multiline fields, signed cents, dates, duplicates and extra rows', () => {
@@ -49,6 +50,29 @@ test('private database routing and roles fail closed', () => {
   for (const bad of [uri + '?sslmode=disable', uri.replace('internal', 'example.com'), uri.replace('fin_app','nodion')]) {
     assert.throws(() => databaseConfig(bad, 'fin_app'));
   }
+});
+test('startup identifies failed checks without logging secrets or driver messages', () => {
+  const secret = 'never-print-this-string';
+  const env = {
+    FIN_ORIGIN: 'https://fin.euc.nodionapp.net/', GITHUB_CLIENT_ID: 'test',
+    GITHUB_CLIENT_SECRET: secret, FIN_SESSION_SECRET: secret.repeat(3),
+    FIN_DATABASE_URL: 'postgresql://fin_app:' + secret + '@wrong.invalid/fin'
+  };
+  for (const [overrides, message] of [
+    [{}, 'Expected private host'],
+    [{ FIN_DATABASE_URL: secret }, 'Invalid database URL'],
+    [{ DATABASE_URL: secret }, 'Remove inherited credentials: DATABASE_URL'],
+    [{ FIN_SESSION_SECRET: secret }, 'FIN_SESSION_SECRET must be at least'],
+    [{ GITHUB_CLIENT_ID: '' }, 'Missing runtime variables: GITHUB_CLIENT_ID']
+  ]) {
+    const result = spawnSync(process.execPath, ['server.js'], { env: { ...env, ...overrides }, encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes(message));
+    assert.ok(!(result.stderr + result.stdout).includes(secret));
+  }
+  assert.throws(() => runtimePool({ PGPASSWORD: secret }), /PGPASSWORD/);
+  assert.match(startupDiagnostic({ code: '28P01', message: secret }), /fin_app password/);
+  assert.equal(startupDiagnostic({ code: secret, message: secret }), 'Unexpected startup error.');
 });
 test('only local browser assets ship', async () => {
   assert.deepEqual((await readdir('dist')).sort(), ['app.js', 'argon.js', 'index.html', 'styles.css']);
