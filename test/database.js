@@ -6,7 +6,7 @@ import pg from 'pg';
 import assert from 'node:assert/strict';
 import { migrate } from '../db/migrate.js';
 
-export async function cluster(t) {
+export async function cluster(t, { beforeMigrate } = {}) {
   const bin = process.env.PGBIN || '';
   const temp = await mkdtemp(join(tmpdir(), 'fin-test-'));
   const data = join(temp, 'db');
@@ -34,14 +34,18 @@ export async function cluster(t) {
   await admin.connect();
   await admin.query(schema.replace(/^\\.*$/gm, ''));
   const migrator = config('fin_migrator');
+  if (beforeMigrate) await beforeMigrate({ migrator, pool });
   await Promise.all([migrate(migrator), migrate(migrator)]);
   const verify = await readFile(new URL('../db/verify.sql', import.meta.url), 'utf8');
   await admin.query(verify.replace(/^\\.*$/gm, ''));
   await assert.rejects(migrate(config('fin_app')), /Wrong migration role/);
-  assert.equal((await admin.query('SELECT * FROM fin.migrations')).rowCount, 1);
+  assert.deepEqual((await admin.query('SELECT name FROM fin.migrations ORDER BY name')).rows,
+    [{ name: '001_vault.sql' }, { name: '002_entry_updates.sql' }]);
   await assert.rejects(pool.query('SELECT * FROM fin.migrations'), { code: '42501' });
   await assert.rejects(pool.query('CREATE TABLE fin.forbidden (n int)'), { code: '42501' });
   await assert.rejects(pool.query('DELETE FROM fin.vaults'), { code: '42501' });
+  await assert.rejects(pool.query('UPDATE fin.vaults SET entry_generation=gen_random_uuid()'), { code: '42501' });
+  await assert.rejects(pool.query('DELETE FROM fin.entry_nonces'), { code: '42501' });
   await control.query('CREATE DATABASE sibling');
   await control.query('REVOKE ALL ON DATABASE sibling FROM PUBLIC');
   await control.query('CREATE ROLE sibling_app LOGIN');

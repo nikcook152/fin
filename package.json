@@ -10,7 +10,7 @@
     "start": "node server.js",
     "migrate": "node db/migrate.js",
     "test": "npm run build && node --test test/*.test.js",
-    "test:integration": "npm run build && node --max-old-space-size=128 --test test/integration.js"
+    "test:integration": "npm run build && node --max-old-space-size=128 --test test/integration.js test/updates.js"
   },
   "dependencies": {
     "cookie": "1.1.1",

@@ -22,6 +22,7 @@ export function startupDiagnostic(error) {
     ['28000', 'Database denied fin_app access.'],
     ['3D000', 'Database fin unavailable.'],
     ['42P01', 'Missing Fin table. Check migrations.'],
+    ['42703', 'Missing Fin column. Check migrations.'],
     ['42501', 'Database permissions missing. Check grants.'],
     ['53300', 'Database connection limit reached.']
   ]);
@@ -71,7 +72,12 @@ export async function ready(pool) {
       AND NOT has_table_privilege('fin.migrations', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
       AND NOT has_table_privilege('fin.vaults', 'DELETE,TRUNCATE')
       AND NOT has_table_privilege('fin.entries', 'DELETE,TRUNCATE')
+      AND NOT has_table_privilege('fin.entry_nonces', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+      AND NOT has_column_privilege('fin.vaults', 'entry_generation', 'INSERT,UPDATE')
+      AND has_column_privilege('fin.vaults', 'entry_generation', 'SELECT')
+      AND has_function_privilege('fin.lock_entry_writes()', 'EXECUTE')
       AND has_column_privilege('fin.entries', 'ciphertext', 'UPDATE')
+      AND has_column_privilege('fin.entries', 'iv', 'UPDATE')
       AND has_column_privilege('fin.vaults', 'wrapped', 'UPDATE') AS ok
     FROM pg_roles WHERE rolname = current_user`);
   if (!rows[0]?.ok) throw new ConfigurationError('Fin role or privilege check failed.');

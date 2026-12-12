@@ -7,6 +7,20 @@ export const fields = ({ date, title, amount, category, type }) => [date, title,
 const format = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 export const fmtCurrency = cents => format.format(cents / 100);
 
+export const cleanName = value => value.trim().replace(/\s+/gu, ' ');
+export const nameKey = value => cleanName(value).normalize('NFC').toLowerCase();
+
+export function today() {
+  const date = new Date();
+  return [date.getFullYear(), pad2(date.getMonth() + 1), pad2(date.getDate())].join('-');
+}
+
+// Whitespace is significant for existing CSV labels, even if they look alike.
+export function displayName(name) {
+  return name.replace(/^\s+|\s+$|\s{2,}|[^\S ]/gu,
+    whitespace => Array.from(whitespace, char => ({ '\t': '⇥', '\n': '↵' }[char] || '␠')).join(''));
+}
+
 function dateISO(value) {
   const raw = value.trim();
   const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(raw);

@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { argon2id } from 'hash-wasm';
 import { createApp } from '../server/app.js';
+import { workflows } from './workflows.js';
 import { cluster } from './database.js';
 
 test('Fin release rehearsal with synthetic data', { timeout: 90000 }, async t => {
@@ -89,7 +90,8 @@ test('Fin release rehearsal with synthetic data', { timeout: 90000 }, async t =>
   const traffic = [];
   const errors = [];
   async function fresh() {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await page.clock.install();
     page.setDefaultTimeout(7500);
     page.on('pageerror', e => errors.push(e.message));
@@ -161,6 +163,7 @@ test('Fin release rehearsal with synthetic data', { timeout: 90000 }, async t =>
     assert.match(await page.textContent('#metric-balance'), /4\.773,75/);
     await page.click('#page-next');
     assert.match(await page.textContent('#page-info'), /51–100/);
+    await page.click('#settings-open');
     await page.click('#change');
     await page.fill('#current', password);
     await page.fill('#new', replacement);
@@ -171,10 +174,11 @@ test('Fin release rehearsal with synthetic data', { timeout: 90000 }, async t =>
     await page.getByText(/Unable to unlock/).waitFor();
     await unlock(replacement);
     await page.waitForSelector('#app-screen');
+    await page.click('#settings-open');
     await page.click('#btn-logout');
     await page.waitForSelector('#login');
     assert.ok(!(await page.textContent('body')).includes(title));
-    await page.close();
+    await page.context().close();
     page = await fresh();
     assert.equal(await page.textContent('#open-vault'), 'Unlock');
     await unlock(replacement);
@@ -188,6 +192,7 @@ test('Fin release rehearsal with synthetic data', { timeout: 90000 }, async t =>
     await page.fill('#e-amount', '22,22');
     await page.fill('#e-date', '2026-12-01');
     await page.fill('#e-category', 'Extra');
+    await page.press('#e-category', 'Enter');
     await page.click('#entry-submit');
     await page.getByText('TEST-ADD').waitFor();
     await page.locator('.del-btn').first().click();
@@ -225,6 +230,8 @@ test('Fin release rehearsal with synthetic data', { timeout: 90000 }, async t =>
     await admin.query('UPDATE fin.entries SET ciphertext=$1 WHERE id=$2', [damaged.ciphertext, damaged.id]);
     await unlock(replacement);
     await page.waitForSelector('#app-screen');
+    sensitive.push('Client invoice', 'Groceries', 'Freelance', 'Updated item', 'Dining');
+    await workflows(page, select, replacement);
     const storage = await page.context().storageState({ indexedDB: true });
     assert.deepEqual(storage.origins, []);
     assert.equal(await page.evaluate(() => sessionStorage.length), 0);

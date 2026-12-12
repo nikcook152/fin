@@ -13,9 +13,43 @@ const vault = z.strictObject({
   kdf: z.strictObject(Object.fromEntries(Object.entries(kdf).map(([k, v]) => [k, z.literal(v)])))
 });
 const entry = z.strictObject({ ...envelope, ciphertext: binary(17, maxPayload + 16) });
-const batch = z.strictObject({ vault: uuid, rows: z.array(entry).min(1).max(batchSize) })
+const generationToken = z.string().min(1).max(64);
+const batch = z.strictObject({
+  vault: uuid, generation: generationToken.optional(), rows: z.array(entry).min(1).max(batchSize)
+})
   .refine(({ rows }) => new Set(rows.map(r => r.id)).size === rows.length);
+const replacements = batch.safeExtend({ generation: generationToken });
+const deletion = z.strictObject({ generation: generationToken.optional() });
 const bytes = value => Buffer.from(value, 'base64');
+
+async function writeEntries(pool, owner, { vault, generation, missingStatus = 404 }, mutate) {
+  const db = await pool.connect();
+  let releaseError;
+  try {
+    await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    await db.query('SELECT fin.lock_entry_writes()');
+    const readGeneration = async () => (await db.query(
+      'SELECT entry_generation FROM fin.vaults WHERE owner_id=$1 AND id=$2', [owner, vault]
+    )).rows[0]?.entry_generation;
+    const current = await readGeneration();
+    let result;
+    if (!current) result = { status: missingStatus };
+    else if (generation && generation !== current) result = { status: 409 };
+    else result = await mutate(db);
+    if (result.status) {
+      await db.query('ROLLBACK');
+      return result;
+    }
+    const updatedGeneration = await readGeneration();
+    await db.query('COMMIT');
+    return { ...result, generation: updatedGeneration };
+  } catch (error) {
+    await db.query('ROLLBACK').catch(rollbackError => { releaseError = rollbackError; });
+    throw error;
+  } finally {
+    db.release(releaseError);
+  }
+}
 
 export function api(app) {
   app.use('/api', express.json({ limit: '560kb', inflate: false }));
@@ -47,35 +81,57 @@ export function api(app) {
   app.get('/api/entries/:vault', async ({ db, owner, params, query }, res) => {
     const id = uuid.parse(params.vault);
     const after = uuid.optional().parse(query.after);
-    const { rows } = await db.query(`SELECT e.id,e.version,e.iv,e.ciphertext
-      FROM fin.entries e JOIN fin.vaults v ON v.id=e.vault_id
-      WHERE v.owner_id=$1 AND v.id=$2 AND ($3::uuid IS NULL OR e.id>$3)
-        AND e.ciphertext IS NOT NULL ORDER BY e.id LIMIT 101`, [owner, id, after]);
-    const page = rows.slice(0, 100).map(row => ({
-      ...row, iv: row.iv.toString('base64'), ciphertext: row.ciphertext.toString('base64')
-    }));
-    res.json({ rows: page, next: rows.length > 100 ? page.at(-1).id : null });
+    const { rows } = await db.query(`SELECT v.entry_generation,e.id,e.version,e.iv,e.ciphertext
+      FROM fin.vaults v LEFT JOIN LATERAL (
+        SELECT id,version,iv,ciphertext FROM fin.entries
+        WHERE vault_id=v.id AND ($3::uuid IS NULL OR id>$3) AND ciphertext IS NOT NULL
+        ORDER BY id LIMIT 101
+      ) e ON true WHERE v.owner_id=$1 AND v.id=$2 ORDER BY e.id`, [owner, id, after]);
+    if (!rows.length) return res.sendStatus(404);
+    const page = rows[0].id ? rows.slice(0, 100).map(({ id, version, iv, ciphertext }) => ({
+      id, version, iv: iv.toString('base64'), ciphertext: ciphertext.toString('base64')
+    })) : [];
+    res.json({ rows: page, next: rows.length > 100 ? page.at(-1).id : null, generation: rows[0].entry_generation });
   });
 
-  app.post('/api/entries', async ({ db, owner, body }, res) => {
-    const { vault, rows } = batch.parse(body);
-    const result = await db.query(`INSERT INTO fin.entries (vault_id,id,version,iv,ciphertext)
-      SELECT v.id,r.id,r.version,decode(r.iv,'base64'),decode(r.ciphertext,'base64')
-      FROM fin.vaults v CROSS JOIN jsonb_to_recordset($3::jsonb)
-        AS r(id uuid, version smallint, iv text, ciphertext text)
-      WHERE v.owner_id=$1 AND v.id=$2
-      ON CONFLICT (vault_id,id) DO NOTHING`, [owner, vault, JSON.stringify(rows)]);
-    if (!result.rowCount) {
-      const match = await db.query('SELECT 1 FROM fin.vaults WHERE owner_id=$1 AND id=$2', [owner, vault]);
-      if (!match.rowCount) return res.sendStatus(404);
-    }
-    res.json({ inserted: result.rowCount });
+  app.post('/api/entries', async ({ db: pool, owner, body }, res) => {
+    const { vault, rows, generation } = batch.parse(body);
+    const result = await writeEntries(pool, owner, { vault, generation }, async db => {
+      const { rowCount } = await db.query(`INSERT INTO fin.entries (vault_id,id,version,iv,ciphertext)
+        SELECT $1,r.id,r.version,decode(r.iv,'base64'),decode(r.ciphertext,'base64')
+        FROM jsonb_to_recordset($2::jsonb) AS r(id uuid, version smallint, iv text, ciphertext text)
+        ON CONFLICT (vault_id,id) DO NOTHING`, [vault, JSON.stringify(rows)]);
+      return { inserted: rowCount };
+    });
+    if (result.status) return res.sendStatus(result.status);
+    res.json(result);
   });
 
-  app.delete('/api/entries/:vault/:id', async ({ db, owner, params }, res) => {
-    const result = await db.query(`UPDATE fin.entries e SET ciphertext=NULL FROM fin.vaults v
-      WHERE v.owner_id=$1 AND v.id=$2 AND e.vault_id=v.id AND e.id=$3 AND e.ciphertext IS NOT NULL`,
-      [owner, uuid.parse(params.vault), uuid.parse(params.id)]);
-    res.sendStatus(result.rowCount ? 204 : 404);
+  app.put('/api/entries', async ({ db: pool, owner, body }, res) => {
+    const { vault, rows, generation } = replacements.parse(body);
+    const result = await writeEntries(pool, owner, { vault, generation, missingStatus: 409 }, async db => {
+      const { rowCount } = await db.query(`UPDATE fin.entries e
+        SET iv=decode(r.iv,'base64'),ciphertext=decode(r.ciphertext,'base64')
+        FROM jsonb_to_recordset($2::jsonb) AS r(id uuid, version smallint, iv text, ciphertext text)
+        WHERE e.vault_id=$1 AND e.id=r.id AND e.version=r.version AND e.ciphertext IS NOT NULL
+          AND e.iv<>decode(r.iv,'base64')`, [vault, JSON.stringify(rows)]);
+      return rowCount === rows.length ? { updated: rowCount } : { status: 409 };
+    });
+    if (result.status) return res.sendStatus(result.status);
+    res.json(result);
+  });
+
+  app.delete('/api/entries/:vault/:id', async ({ db: pool, owner, params, body }, res) => {
+    const vault = uuid.parse(params.vault);
+    const id = uuid.parse(params.id);
+    const { generation } = deletion.parse(body ?? {});
+    const result = await writeEntries(pool, owner, { vault, generation }, async db => {
+      const { rowCount } = await db.query(`UPDATE fin.entries SET ciphertext=NULL
+        WHERE vault_id=$1 AND id=$2 AND ciphertext IS NOT NULL`, [vault, id]);
+      return rowCount ? {} : { status: 404 };
+    });
+    if (result.status) return res.sendStatus(result.status);
+    if (!generation) return res.sendStatus(204);
+    res.json(result);
   });
 }

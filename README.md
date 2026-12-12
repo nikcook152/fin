@@ -2,6 +2,14 @@
 
 Single-owner finance tracker for one Node.js web process and PostgreSQL 18. The first GitHub login opens an empty vault setup screen. There is no account or data migration from the old service.
 
+## Working with entries
+
+After unlocking, type a title, Tab to the amount, then Tab to the category. Use the arrow keys to browse matches. Enter chooses the highlighted category or confirms a new one. Press Enter again to save, or use Ctrl+Enter to accept and save together. The date and entry type stay selected for the next entry. Positive expenses reduce the balance. A negative expense records a refund.
+
+Escape dismisses suggestions, cancels an edit or leaves the form. Outside fields, use **E** for expense, **I** for income, **N** for the entry form, **/** for search and **?** for shortcuts. Use the pencil to edit any entry. Settings contains CSV import, export, passphrase changes and sign-out.
+
+**Categories → Needs review** flags names used at most twice, unused for over six months or similar to another name. Choose **Replace** to preview a rename or merge across all dates and both entry types. Each batch of up to 50 entries commits together. Keep the vault open until the operation finishes. Use the status bar to finish interrupted changes or undo the last replacement before another write, dismissal, reload or lock. If the vault locks, check the remaining source entries and repeat the replacement. Undo only applies to the original entries in this session.
+
 ## Develop and test
 
 Use current Node 24, npm, PostgreSQL 18 and Chromium. Run the tests as an unprivileged user on Linux or macOS.
@@ -13,9 +21,13 @@ npx playwright install chromium
 PGBIN="$(pg_config --bindir)" npm run test:integration
 ```
 
-The integration test creates a short-lived PostgreSQL cluster on a private Unix socket, applies the provisioning SQL without password prompts, races two migrations and runs a loopback web server. It simulates the GitHub token exchange and user endpoint. No account, external database, or real CSV is required. The server and test harness share a 128 MiB V8 old-space cap. This does not cap total process memory or simulate a production VM.
+The integration tests use synthetic data. Each test creates a short-lived PostgreSQL cluster on a private Unix socket, applies the provisioning SQL without password prompts, races two migrations and runs a loopback web server. It simulates the GitHub token exchange and user endpoint. No account, external database, or real CSV is required. The server and test harness share a 128 MiB V8 old-space cap. This does not cap total process memory or simulate a production VM.
 
 For interactive development use a separate local OAuth app and database. Use `http://localhost:3000` for the origin, append `/auth/github/callback` for the callback and use a loopback database host. Build with `npm run build` before `npm start`. Only the four built assets are served. The root index is a GitHub Pages transition notice.
+
+## Upgrading an existing vault
+
+Apply `002_entry_updates.sql` through the private migration runner before starting the new web release. It registers existing encryption nonces, including deleted entries, and introduces a vault-wide entry generation for conflict detection. Existing entries need no reimport. A stale edit triggers a refresh so the owner can review the latest data. Reimporting the original unchanged CSV leaves edited entries intact, so a comparison can legitimately show differences.
 
 ## Private database setup
 
@@ -46,13 +58,13 @@ Register the production callback as **https://fin.euc.nodionapp.net/auth/github/
 
 - After the private migration, merge to main for the existing GitHub-connected Nodion app. Keep one DS-G2-256MB process. The [Node buildpack](https://www.nodion.com/en/docs/nodejs/) runs the build and starts the server on PORT. Check `GET /ready` returns 204, anonymous `GET /api/vault` returns 401 and the public site serves only the new local assets. Ensure proxy logs omit OAuth query strings, cookies, credentials and request bodies. Check RSS, connection count, latency and disk during deployment and import. The runtime pool allows two connections per process.
 - Confirm GitHub Pages serves only the transition notice. Avoid writes on any cached old page. Sign in with the owner account and check the explicit setup screen before creating a vault. Benchmark unlock on the intended devices. Lost passphrases cannot be reset. Preserve a protected independent backup.
-- Choose **Import or verify CSV**. Review the local preview and fix invalid records. Use UTF-8 CSV, semicolon-separated text or TSV with the legacy columns `Date,Title,Amount,Category,Expense/Income`. ISO and day-first dates, signed dot or comma decimals and quoted multiline fields are supported. Empty categories become Misc. Signed cents are preserved. Balance is income minus expenses, so negative expenses are refunds. Limit each file to 10 MiB and 50,000 rows.
+- Choose **Settings → Import or verify CSV**. Review the local preview and fix invalid records. Use UTF-8 CSV, semicolon-separated text or TSV with the legacy columns `Date,Title,Amount,Category,Expense/Income`. ISO and day-first dates, signed dot or comma decimals and quoted multiline fields are supported. Empty categories become Misc. Signed cents are preserved. Balance is income minus expenses, so negative expenses are refunds. Limit each file to 10 MiB and 50,000 rows.
 - Imports use 50-row atomic batches. Retry the same normalized file in the same order after an interruption. Vault-keyed identifiers preserve repeated rows and suppress retries even after passphrase changes. Reordering or editing the file creates a different import. Deleted rows retain only their identifiers, format and nonce. A retry will not resurrect them.
-- Log out, open a fresh browser, unlock and select the file again **without importing**. Confirm zero missing and extra rows. The comparison checks all five normalized fields including multiplicities. Check dates, income, expenses, balance, filters and both charts against independent records. CSV exports are unencrypted. Protect them and open as text to avoid executing spreadsheet formulas.
+- Log out, open a fresh browser, unlock and select the file again **without importing**. Confirm zero missing and extra rows. The comparison checks all five normalized fields including multiplicities. Check dates, income, expenses, balance, filters, monthly cash flow and both category breakdowns against independent records. CSV exports are unencrypted. Protect them and open as text to avoid executing spreadsheet formulas.
 - After acceptance, retire Pages. The owner handles retirement of the old backend. If checks fail, pause writes, preserve both stores and the original CSV and use a compatible release or an isolated restore. The legacy frontend cannot read this vault.
 
 ## Privacy limits
 
 Sessions are opaque, host-only, HttpOnly and Secure. They expire after 30 minutes or process restart. The browser locks after 10 idle minutes. A locked browser still has a session until sign-out or expiry. A stolen session may permit destructive changes. Keep backups.
 
-The local worker derives a wrapping key using the [64 MiB Argon2id profile](https://www.rfc-editor.org/rfc/rfc9106.html#section-4). The browser encrypts each record once with [AES-256-GCM](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams) and authenticates the vault, row and version. Passphrase changes rewrap the same data key. Old key backups remain decryptable with the old passphrase. The service sees identity, encrypted sizes, counts and access patterns. Database copies allow offline passphrase guesses. The browser and deployed JavaScript must be trusted.
+The local worker derives a wrapping key using the [64 MiB Argon2id profile](https://www.rfc-editor.org/rfc/rfc9106.html#section-4). The browser encrypts each new or edited record with a fresh nonce using [AES-256-GCM](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams) and authenticates the vault, row and version. Passphrase changes rewrap the same data key. Old key backups remain decryptable with the old passphrase. The service sees identity, encrypted sizes, counts and access patterns. Database copies allow offline passphrase guesses. The browser and deployed JavaScript must be trusted.
