@@ -75,8 +75,11 @@ test('startup identifies failed checks without logging secrets or driver message
   assert.equal(startupDiagnostic({ code: secret, message: secret }), 'Unexpected startup error.');
 });
 test('only local browser assets ship', async () => {
-  assert.deepEqual((await readdir('dist')).sort(), ['app.js', 'argon.js', 'index.html', 'styles.css']);
-  for (const file of await readdir('dist')) {
+  assert.deepEqual((await readdir('dist')).sort(), ['app.js', 'argon.js', 'fin.webmanifest', 'icons', 'index.html', 'styles.css']);
+  const icons = ['apple-touch-icon.png', 'fin-192.png', 'fin-512.png', 'fin.svg'];
+  assert.deepEqual((await readdir('dist/icons')).sort(), icons);
+  for (const file of await readdir('dist', { recursive: true })) {
+    if (file === 'icons') continue;
     assert.doesNotMatch(await readFile('dist/' + file, 'utf8'), /supabase|sb_publishable_|<script[^>]+https?:|GITHUB_CLIENT_SECRET/i);
   }
 });

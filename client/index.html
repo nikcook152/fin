@@ -4,12 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fin — Private finance tracker</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/fin-192.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/icons/fin.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Fin">
+  <link rel="manifest" href="/fin.webmanifest">
   <link rel="stylesheet" href="/styles.css">
   <script defer src="/app.js"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
-  <symbol id="brand" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#ad9aff"/><path d="M8 24 13 8h13l-1.6 4.7H17l-.9 3h6.4l-1.4 4.4h-6.4L13.5 24z" fill="#16152a"/></symbol>
   <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></symbol>
   <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="chart" viewBox="0 0 24 24"><path d="M4 3v17h17M9 15V9m5 6V4m5 11v-4"/></symbol>
@@ -26,7 +30,7 @@
 </svg>
 <main id="auth-screen">
   <section class="panel auth-panel">
-    <div class="wordmark"><svg aria-hidden="true"><use href="#brand"/></svg>Fin</div>
+    <div class="wordmark"><img src="/icons/fin.svg" width="32" height="32" alt="">Fin</div>
     <h1 id="heading">Checking your session…</h1>
     <p id="guide" class="muted"></p>
     <button class="primary hidden" id="login">Continue with GitHub</button>
@@ -43,7 +47,7 @@
 <div id="app-screen" class="hidden">
   <header class="topbar">
     <div class="wrap">
-      <h1 class="wordmark"><svg aria-hidden="true"><use href="#brand"/></svg>Fin</h1>
+      <h1 class="wordmark"><img src="/icons/fin.svg" width="32" height="32" alt="">Fin</h1>
       <nav aria-label="Main">
         <button data-view="entries" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#list"/></svg>Entries</button>
         <button data-view="categories"><svg class="icon" aria-hidden="true"><use href="#grid"/></svg>Categories</button>
@@ -146,6 +150,8 @@
   <dl>
     <dt>Focus entry form</dt><dd><kbd>N</kbd></dd>
     <dt>New expense or income</dt><dd><kbd>E</kbd> <kbd>I</kbd></dd>
+    <dt>Switch to expense while typing</dt><dd><kbd>Alt E</kbd></dd>
+    <dt>Switch to income while typing</dt><dd><kbd>Alt I</kbd></dd>
     <dt>Search</dt><dd><kbd>/</kbd></dd>
     <dt>Next or previous field</dt><dd><kbd>Tab</kbd> <kbd>Shift Tab</kbd></dd>
     <dt>Browse suggestions</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd>

@@ -207,3 +207,8 @@
 
   .entry-editor-actions #entry-submit { flex: 1; }
 }
+
+.entry-type kbd { color: inherit; font-size: 11px; padding: 0 4px; }
+@container (width < 35rem) {
+  .entry-type kbd { display: none; }
+}

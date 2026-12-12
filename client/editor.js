@@ -12,17 +12,17 @@ export function createEditor({ host, entries, save, cancel }) {
         <fieldset class="entry-type">
           <legend class="sr-only">Entry type</legend>
           <label>
-            <input class="sr-only" type="radio" name="entry-kind" value="Expense" checked>
+            <input class="sr-only" type="radio" name="entry-kind" aria-keyshortcuts="Alt+E" value="Expense" checked>
             <span>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l8-8m-6 0h6v6" /></svg>
-              Expense
+              Expense <kbd aria-hidden="true">Alt E</kbd>
             </span>
           </label>
           <label>
-            <input class="sr-only" type="radio" name="entry-kind" value="Income">
+            <input class="sr-only" type="radio" name="entry-kind" aria-keyshortcuts="Alt+I" value="Income">
             <span>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l-8 8m0-6v6h6" /></svg>
-              Income
+              Income <kbd aria-hidden="true">Alt I</kbd>
             </span>
           </label>
         </fieldset>
@@ -296,6 +296,15 @@ export function createEditor({ host, entries, save, cancel }) {
 
   form.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const kind = { KeyE: 'Expense', KeyI: 'Income' }[event.code];
+      if (!kind) return;
+      event.preventDefault();
+      if (event.repeat || isBusy()) return;
+      setType(kind);
+      if (event.target === category && acceptedCategory === null) openSuggestions(true);
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

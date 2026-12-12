@@ -31,7 +31,8 @@ export function createApp(pool, config) {
   const assets = express.static(fileURLToPath(new URL('../dist/', import.meta.url)), {
     redirect: false, etag: false, lastModified: false
   });
-  app.get(['/', '/app.js', '/argon.js', '/styles.css'], assets);
+  app.get(['/', '/app.js', '/argon.js', '/styles.css', '/fin.webmanifest',
+    '/icons/fin.svg', '/icons/apple-touch-icon.png', '/icons/fin-192.png', '/icons/fin-512.png'], assets);
   app.use((_req, res) => res.sendStatus(404));
   app.use((err, _req, res, _next) => {
     if (err instanceof ZodError || err.type === 'entity.parse.failed') return res.sendStatus(400);

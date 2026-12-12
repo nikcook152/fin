@@ -12,16 +12,28 @@ export async function workflows(page, select, password) {
   page.on('request', req => {
     if (req.url().includes('/api/entries')) requests.push(req.method());
   });
+  const switchInField = async (id, key, kind) => {
+    const before = await value(id);
+    await press(key);
+    await focused('#' + id);
+    assert.equal(await value(id), before);
+    assert.equal(await value('e-type'), kind);
+  };
   const start = await summary();
   await focused('#e-title');
   await press('Escape');
   await press('i');
   assert.equal(await value('e-type'), 'Income');
   await type('Client invoice');
+  assert.equal(await value('e-title'), 'Client invoice');
+  await switchInField('e-title', 'Alt+e', 'Expense');
   await press('Tab');
   await type('350,50');
+  await switchInField('e-amount', 'Alt+i', 'Income');
   await press('Tab');
   await type('Freelance');
+  await switchInField('e-category', 'Alt+e', 'Expense');
+  await switchInField('e-category', 'Alt+i', 'Income');
   await press('Control+Enter');
   await focused('#e-title');
   await press('Escape');
@@ -46,6 +58,11 @@ export async function workflows(page, select, password) {
   assert.equal(await page.locator('#entries-tbody tr').count(), 1);
   await page.click('.edit-btn');
   await focused('#e-title');
+  await switchInField('e-title', 'Alt+i', 'Income');
+  assert.equal(await page.textContent('#entry-heading'), 'Edit entry');
+  await page.focus('#e-date');
+  await switchInField('e-date', 'Alt+e', 'Expense');
+  await page.focus('#e-title');
   await press('Tab');
   await press('Control+a');
   await type('3.9999');

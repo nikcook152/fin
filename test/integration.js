@@ -61,6 +61,14 @@ test('Fin release rehearsal with synthetic data', { timeout: 90000 }, async t =>
   }
   assert.equal((await get('/ready')).status, 204);
   assert.equal((await get('/api/vault')).status, 401);
+  const manifest = await (await get('/fin.webmanifest')).json();
+  assert.equal((await get('/icons/fin.svg')).headers.get('content-type'), 'image/svg+xml');
+  for (const { src, sizes } of [...manifest.icons, { src: '/icons/apple-touch-icon.png', sizes: '180x180' }]) {
+    const response = await get(src);
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    const png = Buffer.from(await response.arrayBuffer());
+    assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes);
+  }
   assert.equal((await get('/server.js')).status, 404);
   assert.equal((await get('/db/provision.sql')).status, 404);
   assert.equal((await post('/auth/github', {}, { origin: 'https://other.invalid' })).status, 403);

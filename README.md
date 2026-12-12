@@ -6,7 +6,7 @@ Single-owner finance tracker for one Node.js web process and PostgreSQL 18. The 
 
 After unlocking, type a title, Tab to the amount, then Tab to the category. Use the arrow keys to browse matches. Enter chooses the highlighted category or confirms a new one. Press Enter again to save, or use Ctrl+Enter to accept and save together. The date and entry type stay selected for the next entry. Positive expenses reduce the balance. A negative expense records a refund.
 
-Escape dismisses suggestions, cancels an edit or leaves the form. Outside fields, use **E** for expense, **I** for income, **N** for the entry form, **/** for search and **?** for shortcuts. Use the pencil to edit any entry. Settings contains CSV import, export, passphrase changes and sign-out.
+While typing in a new or existing entry, use **Alt+E** for expense or **Alt+I** for income without leaving the field. Escape dismisses suggestions, cancels an edit or leaves the form. Outside fields, use **E** for expense, **I** for income, **N** for the entry form, **/** for search and **?** for shortcuts. Use the pencil to edit any entry. Settings contains CSV import, export, passphrase changes and sign-out.
 
 **Categories → Needs review** flags names used at most twice, unused for over six months or similar to another name. Choose **Replace** to preview a rename or merge across all dates and both entry types. Each batch of up to 50 entries commits together. Keep the vault open until the operation finishes. Use the status bar to finish interrupted changes or undo the last replacement before another write, dismissal, reload or lock. If the vault locks, check the remaining source entries and repeat the replacement. Undo only applies to the original entries in this session.
 
@@ -23,7 +23,7 @@ PGBIN="$(pg_config --bindir)" npm run test:integration
 
 The integration tests use synthetic data. Each test creates a short-lived PostgreSQL cluster on a private Unix socket, applies the provisioning SQL without password prompts, races two migrations and runs a loopback web server. It simulates the GitHub token exchange and user endpoint. No account, external database, or real CSV is required. The server and test harness share a 128 MiB V8 old-space cap. This does not cap total process memory or simulate a production VM.
 
-For interactive development use a separate local OAuth app and database. Use `http://localhost:3000` for the origin, append `/auth/github/callback` for the callback and use a loopback database host. Build with `npm run build` before `npm start`. Only the four built assets are served. The root index is a GitHub Pages transition notice.
+For interactive development use a separate local OAuth app and database. Use `http://localhost:3000` for the origin, append `/auth/github/callback` for the callback and use a loopback database host. Build with `npm run build` before `npm start`. Only the allowlisted built assets are served. The root index is a GitHub Pages transition notice.
 
 ## Upgrading an existing vault
 
