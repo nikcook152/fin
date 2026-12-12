@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .primary { @apply w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 font-medium text-white; }
+  .secondary { @apply rounded-md bg-gray-800 hover:bg-gray-700 px-3 py-1.5 text-xs; }
+  .field { @apply block mt-1 w-full rounded-lg border border-gray-700 px-3 py-2.5; }
+}
+button:disabled { opacity: .5; cursor: wait; }
+dialog { @apply w-full max-w-lg bg-gray-900 rounded-xl text-gray-100 p-6 border border-gray-700; }
+dialog::backdrop { background: rgb(0 0 0 / 65%); }
+  html, body { background-color: #0b0f17; color: #e5e7eb; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .glass { background: rgba(255,255,255,0.03); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.06); }
+  .glow { box-shadow: 0 0 30px rgba(99,102,241,0.15); }
+  input, select { background-color: #111827; color: #e5e7eb; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #1f2937; border-radius: 4px; }
+  .toast { animation: slideIn 0.25s ease-out; }
+  @keyframes slideIn { from { transform: translateY(-10px); opacity: 0;} to { transform: translateY(0); opacity:1;} }
+  .chip { padding: 0.35rem 0.75rem; border-radius: 9999px; font-size: 0.75rem; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); color: #cbd5e1; cursor: pointer; transition: all 0.15s; }
+  .chip:hover { background: rgba(255,255,255,0.06); }
+  .chip.active { background: #6366f1; color: white; border-color: #6366f1; }
