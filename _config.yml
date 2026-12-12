@@ -1,0 +1,12 @@
+# GitHub Pages serves only the transition notice during cutover.
+exclude:
+  - README.md
+  - build.js
+  - client
+  - db
+  - format.js
+  - package.json
+  - package-lock.json
+  - server
+  - server.js
+  - test
